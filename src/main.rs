@@ -12,24 +12,6 @@ const EMPTY: u8 = 0;
 
 type Board = [[u8; SIZE]; SIZE];
 
-fn print_board(board: &Board) {
-    for (i, row) in board.iter().enumerate() {
-        if i % 3 == 0 && i != 0 {
-            println!("------+-------+------");
-        }
-        for (j, &cell) in row.iter().enumerate() {
-            if j % 3 == 0 && j != 0 {
-                print!("| ");
-            }
-            if cell == 0 {
-                print!(". ");
-            } else {
-                print!("{} ", cell);
-            }
-        }
-        println!();
-    }
-}
 
 fn board_to_line(board: &Board) -> String {
     board.iter()
