@@ -289,7 +289,7 @@ fn main() {
     }
 
     // Helper to get the filename for a given starting_cells
-    fn filename_for_starting_cells(starting_cells: usize, difficulties: &[(&str, usize)]) -> &str {
+    fn filename_for_starting_cells<'a>(starting_cells: usize, difficulties: &'a [(&'a str, usize)]) -> &'a str {
         for (filename, threshold) in difficulties {
             if starting_cells >= *threshold {
                 return filename;
