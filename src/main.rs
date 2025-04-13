@@ -1,5 +1,7 @@
 use rand::seq::SliceRandom;
 use rand::thread_rng;
+use std::env;
+use std::process;
 
 const SIZE: usize = 9;
 const EMPTY: u8 = 0;
@@ -115,29 +117,57 @@ fn fill_board_inner(board: &mut Board, row: usize, col: usize, nums: &mut Vec<u8
     false
 }
 
-// Remove numbers from the board to create a puzzle with a unique solution
-fn make_puzzle(board: &mut Board) {
+/// Remove numbers from the board to create a puzzle with a unique solution.
+/// Leaves exactly `starting_cells` non-empty cells.
+fn make_puzzle(board: &mut Board, starting_cells: usize) {
     let mut cells: Vec<(usize, usize)> = (0..SIZE)
         .flat_map(|i| (0..SIZE).map(move |j| (i, j)))
         .collect();
     let mut rng = thread_rng();
     cells.shuffle(&mut rng);
 
+    let mut removed = 0;
+    let max_remove = SIZE * SIZE - starting_cells;
     for &(row, col) in &cells {
+        if removed >= max_remove {
+            break;
+        }
         let backup = board[row][col];
         board[row][col] = EMPTY;
         let mut board_copy = *board;
         let solutions = solve_count(&mut board_copy, 2);
         if solutions != 1 {
             board[row][col] = backup;
+        } else {
+            removed += 1;
         }
     }
 }
 
 fn main() {
+    // Default to 80 starting cells if not specified
+    let args: Vec<String> = env::args().collect();
+    let starting_cells = if args.len() > 1 {
+        match args[1].parse::<usize>() {
+            Ok(n) if n >= 17 && n <= SIZE * SIZE => n,
+            _ => {
+                eprintln!(
+                    "Usage: {} [starting_cells]\n  starting_cells: 17-81 (default 80)",
+                    args[0]
+                );
+                process::exit(1);
+            }
+        }
+    } else {
+        80
+    };
+
     let mut board = [[EMPTY; SIZE]; SIZE];
     fill_board(&mut board);
-    make_puzzle(&mut board);
-    println!("Generated Sudoku puzzle (unique solution):");
+    make_puzzle(&mut board, starting_cells);
+    println!(
+        "Generated Sudoku puzzle (unique solution, {} starting cells):",
+        starting_cells
+    );
     print_board(&board);
 }
