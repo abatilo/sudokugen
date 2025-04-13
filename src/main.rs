@@ -103,7 +103,7 @@ fn fill_board_inner(board: &mut Board, row: usize, col: usize, nums: &mut Vec<u8
     }
     let mut rng = thread_rng();
     nums.shuffle(&mut rng);
-    for &num in nums.iter() {
+    for &num in nums.clone().iter() {
         if is_valid(board, r, c, num) {
             board[r][c] = num;
             if fill_board_inner(board, r, c, nums) {
