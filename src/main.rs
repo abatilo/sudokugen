@@ -2,6 +2,8 @@ use rand::seq::SliceRandom;
 use rand::thread_rng;
 use std::env;
 use std::process;
+use std::thread;
+use std::sync::mpsc;
 
 const SIZE: usize = 9;
 const EMPTY: u8 = 0;
@@ -145,16 +147,17 @@ fn make_puzzle(board: &mut Board, starting_cells: usize) {
 }
 
 fn main() {
-    // Usage: program [starting_cells] [count]
+    // Usage: program [starting_cells] [count] [threads]
     // starting_cells: 17-81 (default 80)
     // count: number of boards to generate (default 1)
+    // threads: number of threads to use (default: number of logical CPUs)
     let args: Vec<String> = env::args().collect();
     let starting_cells = if args.len() > 1 {
         match args[1].parse::<usize>() {
             Ok(n) if n >= 17 && n <= SIZE * SIZE => n,
             _ => {
                 eprintln!(
-                    "Usage: {} [starting_cells] [count]\n  starting_cells: 17-81 (default 80)\n  count: number of boards to generate (default 1)",
+                    "Usage: {} [starting_cells] [count] [threads]\n  starting_cells: 17-81 (default 80)\n  count: number of boards to generate (default 1)\n  threads: number of threads to use (default: number of logical CPUs)",
                     args[0]
                 );
                 process::exit(1);
@@ -169,7 +172,7 @@ fn main() {
             Ok(n) if n >= 1 => n,
             _ => {
                 eprintln!(
-                    "Usage: {} [starting_cells] [count]\n  starting_cells: 17-81 (default 80)\n  count: number of boards to generate (default 1)",
+                    "Usage: {} [starting_cells] [count] [threads]\n  starting_cells: 17-81 (default 80)\n  count: number of boards to generate (default 1)\n  threads: number of threads to use (default: number of logical CPUs)",
                     args[0]
                 );
                 process::exit(1);
@@ -179,18 +182,56 @@ fn main() {
         1
     };
 
-    for i in 0..count {
-        let mut board = [[EMPTY; SIZE]; SIZE];
-        fill_board(&mut board);
-        make_puzzle(&mut board, starting_cells);
-        println!(
-            "Generated Sudoku puzzle {} (unique solution, {} starting cells):",
-            i + 1,
-            starting_cells
-        );
-        print_board(&board);
-        if i + 1 < count {
-            println!();
+    let num_threads = if args.len() > 3 {
+        match args[3].parse::<usize>() {
+            Ok(n) if n >= 1 => n,
+            _ => {
+                eprintln!(
+                    "Usage: {} [starting_cells] [count] [threads]\n  starting_cells: 17-81 (default 80)\n  count: number of boards to generate (default 1)\n  threads: number of threads to use (default: number of logical CPUs)",
+                    args[0]
+                );
+                process::exit(1);
+            }
+        }
+    } else {
+        std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1)
+    };
+
+    let (tx, rx) = mpsc::channel();
+
+    for thread_id in 0..num_threads {
+        let tx = tx.clone();
+        let starting_cells = starting_cells;
+        let count = count;
+        let num_threads = num_threads;
+        thread::spawn(move || {
+            for i in (thread_id..count).step_by(num_threads) {
+                let mut board = [[EMPTY; SIZE]; SIZE];
+                fill_board(&mut board);
+                make_puzzle(&mut board, starting_cells);
+                tx.send((i, board)).expect("Failed to send board");
+            }
+        });
+    }
+
+    drop(tx); // Close the sending side
+
+    let mut results: Vec<Option<Board>> = vec![None; count];
+    for (i, board) in rx {
+        results[i] = Some(board);
+    }
+
+    for (i, maybe_board) in results.into_iter().enumerate() {
+        if let Some(board) = maybe_board {
+            println!(
+                "Generated Sudoku puzzle {} (unique solution, {} starting cells):",
+                i + 1,
+                starting_cells
+            );
+            print_board(&board);
+            if i + 1 < count {
+                println!();
+            }
         }
     }
 }
