@@ -4,6 +4,8 @@ use std::env;
 use std::process;
 use std::thread;
 use std::sync::mpsc;
+use std::fs::File;
+use std::io::{Write, BufWriter};
 
 const SIZE: usize = 9;
 const EMPTY: u8 = 0;
@@ -27,6 +29,34 @@ fn print_board(board: &Board) {
         }
         println!();
     }
+}
+
+fn board_to_line(board: &Board) -> String {
+    board.iter()
+        .flat_map(|row| row.iter())
+        .map(|&cell| if cell == 0 { '.' } else { (b'0' + cell) as char })
+        .collect()
+}
+
+fn board_to_pretty_string(board: &Board) -> String {
+    let mut s = String::new();
+    for (i, row) in board.iter().enumerate() {
+        if i % 3 == 0 && i != 0 {
+            s.push_str("------+-------+------\n");
+        }
+        for (j, &cell) in row.iter().enumerate() {
+            if j % 3 == 0 && j != 0 {
+                s.push_str("| ");
+            }
+            if cell == 0 {
+                s.push_str(". ");
+            } else {
+                s.push_str(&format!("{} ", cell));
+            }
+        }
+        s.push('\n');
+    }
+    s
 }
 
 fn is_valid(board: &Board, row: usize, col: usize, num: u8) -> bool {
@@ -208,30 +238,52 @@ fn main() {
             for i in (thread_id..count).step_by(num_threads) {
                 let mut board = [[EMPTY; SIZE]; SIZE];
                 fill_board(&mut board);
+                let mut solution = board;
                 make_puzzle(&mut board, starting_cells);
-                tx.send((i, board)).expect("Failed to send board");
+
+                // Solve the puzzle to get the solution in 81-char format
+                let mut board_for_solution = board;
+                solve_count(&mut board_for_solution, 1);
+
+                tx.send((i, board, board_for_solution)).expect("Failed to send board");
             }
         });
     }
 
     drop(tx); // Close the sending side
 
-    let mut results: Vec<Option<Board>> = vec![None; count];
-    for (i, board) in rx {
-        results[i] = Some(board);
+    let mut results: Vec<Option<(Board, Board)>> = vec![None; count];
+    for (i, board, solution) in rx {
+        results[i] = Some((board, solution));
     }
 
-    for (i, maybe_board) in results.into_iter().enumerate() {
-        if let Some(board) = maybe_board {
-            println!(
-                "Generated Sudoku puzzle {} (unique solution, {} starting cells):",
-                i + 1,
-                starting_cells
-            );
-            print_board(&board);
-            if i + 1 < count {
-                println!();
-            }
+    let file = File::create("sudoku_boards.csv").expect("Could not create sudoku_boards.csv");
+    let mut writer = BufWriter::new(file);
+
+    // Write CSV header
+    writeln!(
+        writer,
+        "starting_cells,puzzle,puzzle_pretty,solution,solution_pretty"
+    ).expect("Failed to write header");
+
+    for (i, maybe_pair) in results.into_iter().enumerate() {
+        if let Some((board, solution)) = maybe_pair {
+            let puzzle_line = board_to_line(&board);
+            let puzzle_pretty = board_to_pretty_string(&board).replace('\n', "\\n");
+            let solution_line = board_to_line(&solution);
+            let solution_pretty = board_to_pretty_string(&solution).replace('\n', "\\n");
+
+            writeln!(
+                writer,
+                "{},{},{},{},{}",
+                starting_cells,
+                puzzle_line,
+                puzzle_pretty,
+                solution_line,
+                solution_pretty
+            ).expect("Failed to write row");
         }
     }
+
+    println!("Wrote {} board(s) to sudoku_boards.csv", count);
 }
