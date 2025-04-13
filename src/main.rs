@@ -238,7 +238,6 @@ fn main() {
             for i in (thread_id..count).step_by(num_threads) {
                 let mut board = [[EMPTY; SIZE]; SIZE];
                 fill_board(&mut board);
-                let mut solution = board;
                 make_puzzle(&mut board, starting_cells);
 
                 // Solve the puzzle to get the solution in 81-char format
@@ -266,7 +265,7 @@ fn main() {
         "starting_cells,puzzle,puzzle_pretty,solution,solution_pretty"
     ).expect("Failed to write header");
 
-    for (i, maybe_pair) in results.into_iter().enumerate() {
+    for maybe_pair in results.into_iter() {
         if let Some((board, solution)) = maybe_pair {
             let puzzle_line = board_to_line(&board);
             let puzzle_pretty = board_to_pretty_string(&board).replace('\n', "\\n");
