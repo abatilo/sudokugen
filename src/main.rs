@@ -159,32 +159,17 @@ fn make_puzzle(board: &mut Board, starting_cells: usize) {
 }
 
 fn main() {
-    // Usage: program [starting_cells] [count] [threads]
-    // starting_cells: 17-81 (default 80)
-    // count: number of boards to generate (default 1)
+    // Usage: program [count] [threads]
+    // count: number of boards to generate for each starting_cells value (default 1)
     // threads: number of threads to use (default: number of logical CPUs)
     let args: Vec<String> = env::args().collect();
-    let starting_cells = if args.len() > 1 {
-        match args[1].parse::<usize>() {
-            Ok(n) if n >= 17 && n <= SIZE * SIZE => n,
-            _ => {
-                eprintln!(
-                    "Usage: {} [starting_cells] [count] [threads]\n  starting_cells: 17-81 (default 80)\n  count: number of boards to generate (default 1)\n  threads: number of threads to use (default: number of logical CPUs)",
-                    args[0]
-                );
-                process::exit(1);
-            }
-        }
-    } else {
-        80
-    };
 
-    let count = if args.len() > 2 {
-        match args[2].parse::<usize>() {
+    let count = if args.len() > 1 {
+        match args[1].parse::<usize>() {
             Ok(n) if n >= 1 => n,
             _ => {
                 eprintln!(
-                    "Usage: {} [starting_cells] [count] [threads]\n  starting_cells: 17-81 (default 80)\n  count: number of boards to generate (default 1)\n  threads: number of threads to use (default: number of logical CPUs)",
+                    "Usage: {} [count] [threads]\n  count: number of boards to generate for each starting_cells value (default 1)\n  threads: number of threads to use (default: number of logical CPUs)",
                     args[0]
                 );
                 process::exit(1);
@@ -194,12 +179,12 @@ fn main() {
         1
     };
 
-    let num_threads = if args.len() > 3 {
-        match args[3].parse::<usize>() {
+    let num_threads = if args.len() > 2 {
+        match args[2].parse::<usize>() {
             Ok(n) if n >= 1 => n,
             _ => {
                 eprintln!(
-                    "Usage: {} [starting_cells] [count] [threads]\n  starting_cells: 17-81 (default 80)\n  count: number of boards to generate (default 1)\n  threads: number of threads to use (default: number of logical CPUs)",
+                    "Usage: {} [count] [threads]\n  count: number of boards to generate for each starting_cells value (default 1)\n  threads: number of threads to use (default: number of logical CPUs)",
                     args[0]
                 );
                 process::exit(1);
@@ -211,31 +196,38 @@ fn main() {
 
     let (tx, rx) = mpsc::channel();
 
+    let min_starting_cells = 17;
+    let max_starting_cells = 80;
+    let total_jobs = (min_starting_cells..=max_starting_cells).count() * count;
+
     for thread_id in 0..num_threads {
         let tx = tx.clone();
-        let starting_cells = starting_cells;
         let count = count;
         let num_threads = num_threads;
         thread::spawn(move || {
-            for i in (thread_id..count).step_by(num_threads) {
-                let mut board = [[EMPTY; SIZE]; SIZE];
-                fill_board(&mut board);
-                make_puzzle(&mut board, starting_cells);
+            for (job_idx, starting_cells) in (min_starting_cells..=max_starting_cells).enumerate() {
+                for i in (thread_id..count).step_by(num_threads) {
+                    let mut board = [[EMPTY; SIZE]; SIZE];
+                    fill_board(&mut board);
+                    make_puzzle(&mut board, starting_cells);
 
-                // Solve the puzzle to get the solution in 81-char format
-                let mut board_for_solution = board;
-                solve_count(&mut board_for_solution, 1);
+                    // Solve the puzzle to get the solution in 81-char format
+                    let mut board_for_solution = board;
+                    solve_count(&mut board_for_solution, 1);
 
-                tx.send((i, board, board_for_solution)).expect("Failed to send board");
+                    // The global index for this result
+                    let global_idx = job_idx * count + i;
+                    tx.send((global_idx, starting_cells, board, board_for_solution)).expect("Failed to send board");
+                }
             }
         });
     }
 
     drop(tx); // Close the sending side
 
-    let mut results: Vec<Option<(Board, Board)>> = vec![None; count];
-    for (i, board, solution) in rx {
-        results[i] = Some((board, solution));
+    let mut results: Vec<Option<(usize, Board, Board)>> = vec![None; total_jobs];
+    for (global_idx, starting_cells, board, solution) in rx {
+        results[global_idx] = Some((starting_cells, board, solution));
     }
 
     let file = File::create("sudoku_boards.csv").expect("Could not create sudoku_boards.csv");
@@ -247,8 +239,8 @@ fn main() {
         "starting_cells,puzzle,puzzle_pretty,solution,solution_pretty"
     ).expect("Failed to write header");
 
-    for maybe_pair in results.into_iter() {
-        if let Some((board, solution)) = maybe_pair {
+    for maybe_tuple in results.into_iter() {
+        if let Some((starting_cells, board, solution)) = maybe_tuple {
             let puzzle_line = board_to_line(&board);
             let puzzle_pretty = board_to_pretty_string(&board).replace('\n', "\\n");
             let solution_line = board_to_line(&solution);
@@ -266,5 +258,8 @@ fn main() {
         }
     }
 
-    println!("Wrote {} board(s) to sudoku_boards.csv", count);
+    println!(
+        "Wrote {} board(s) to sudoku_boards.csv ({} for each starting_cells value from 17 to 80)",
+        total_jobs, count
+    );
 }
