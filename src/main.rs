@@ -145,14 +145,16 @@ fn make_puzzle(board: &mut Board, starting_cells: usize) {
 }
 
 fn main() {
-    // Default to 80 starting cells if not specified
+    // Usage: program [starting_cells] [count]
+    // starting_cells: 17-81 (default 80)
+    // count: number of boards to generate (default 1)
     let args: Vec<String> = env::args().collect();
     let starting_cells = if args.len() > 1 {
         match args[1].parse::<usize>() {
             Ok(n) if n >= 17 && n <= SIZE * SIZE => n,
             _ => {
                 eprintln!(
-                    "Usage: {} [starting_cells]\n  starting_cells: 17-81 (default 80)",
+                    "Usage: {} [starting_cells] [count]\n  starting_cells: 17-81 (default 80)\n  count: number of boards to generate (default 1)",
                     args[0]
                 );
                 process::exit(1);
@@ -162,12 +164,33 @@ fn main() {
         80
     };
 
-    let mut board = [[EMPTY; SIZE]; SIZE];
-    fill_board(&mut board);
-    make_puzzle(&mut board, starting_cells);
-    println!(
-        "Generated Sudoku puzzle (unique solution, {} starting cells):",
-        starting_cells
-    );
-    print_board(&board);
+    let count = if args.len() > 2 {
+        match args[2].parse::<usize>() {
+            Ok(n) if n >= 1 => n,
+            _ => {
+                eprintln!(
+                    "Usage: {} [starting_cells] [count]\n  starting_cells: 17-81 (default 80)\n  count: number of boards to generate (default 1)",
+                    args[0]
+                );
+                process::exit(1);
+            }
+        }
+    } else {
+        1
+    };
+
+    for i in 0..count {
+        let mut board = [[EMPTY; SIZE]; SIZE];
+        fill_board(&mut board);
+        make_puzzle(&mut board, starting_cells);
+        println!(
+            "Generated Sudoku puzzle {} (unique solution, {} starting cells):",
+            i + 1,
+            starting_cells
+        );
+        print_board(&board);
+        if i + 1 < count {
+            println!();
+        }
+    }
 }
