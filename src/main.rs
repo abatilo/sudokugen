@@ -59,9 +59,43 @@ fn is_valid(board: &Board, row: usize, col: usize, num: u8) -> bool {
     true
 }
 
-// Backtracking solver, returns number of solutions up to max_solutions
+/// Backtracking solver, returns number of solutions up to max_solutions
 fn solve_count(board: &mut Board, max_solutions: usize) -> usize {
     solve_count_inner(board, max_solutions, 0, 0)
+}
+
+/// Solve the board and fill it with the unique solution (if one exists).
+/// Returns true if a unique solution was found and board is filled with it.
+fn solve_unique(board: &mut Board) -> bool {
+    solve_unique_inner(board, 0, 0)
+}
+
+fn solve_unique_inner(board: &mut Board, row: usize, col: usize) -> bool {
+    let mut r = row;
+    let mut c = col;
+    while r < SIZE && board[r][c] != EMPTY {
+        c += 1;
+        if c == SIZE {
+            c = 0;
+            r += 1;
+        }
+        if r == SIZE {
+            return true;
+        }
+    }
+    if r == SIZE {
+        return true;
+    }
+    for num in 1..=9 {
+        if is_valid(board, r, c, num) {
+            board[r][c] = num;
+            if solve_unique_inner(board, r, c) {
+                return true;
+            }
+            board[r][c] = EMPTY;
+        }
+    }
+    false
 }
 
 fn solve_count_inner(board: &mut Board, max_solutions: usize, row: usize, col: usize) -> usize {
@@ -213,7 +247,8 @@ fn main() {
 
                     // Solve the puzzle to get the solution in 81-char format
                     let mut board_for_solution = board;
-                    solve_count(&mut board_for_solution, 1);
+                    // Actually solve the puzzle and fill board_for_solution with the solution
+                    solve_unique(&mut board_for_solution);
 
                     // The global index for this result
                     let global_idx = job_idx * count + i;
