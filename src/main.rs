@@ -265,14 +265,39 @@ fn main() {
         results[global_idx] = Some((starting_cells, board, solution));
     }
 
-    let file = File::create("sudoku_boards.csv").expect("Could not create sudoku_boards.csv");
-    let mut writer = BufWriter::new(file);
+    // Define difficulty thresholds (inclusive)
+    let difficulties = [
+        ("kids.csv", 63),
+        ("easy.csv", 45),
+        ("medium.csv", 36),
+        ("hard.csv", 27),
+        ("insane.csv", 17),
+    ];
 
-    // Write CSV header
-    writeln!(
-        writer,
-        "starting_cells,puzzle,puzzle_pretty,solution,solution_pretty"
-    ).expect("Failed to write header");
+    use std::collections::HashMap;
+    let mut writers: HashMap<&str, BufWriter<File>> = HashMap::new();
+
+    // Create all files and write headers
+    for (filename, _) in &difficulties {
+        let file = File::create(filename).unwrap_or_else(|_| panic!("Could not create {}", filename));
+        let mut writer = BufWriter::new(file);
+        writeln!(
+            writer,
+            "starting_cells,puzzle,puzzle_pretty,solution,solution_pretty"
+        ).expect("Failed to write header");
+        writers.insert(*filename, writer);
+    }
+
+    // Helper to get the filename for a given starting_cells
+    fn filename_for_starting_cells(starting_cells: usize, difficulties: &[(&str, usize)]) -> &str {
+        for (filename, threshold) in difficulties {
+            if starting_cells >= *threshold {
+                return filename;
+            }
+        }
+        // Fallback, should not happen
+        "insane.csv"
+    }
 
     for maybe_tuple in results.into_iter() {
         if let Some((starting_cells, board, solution)) = maybe_tuple {
@@ -281,6 +306,8 @@ fn main() {
             let solution_line = board_to_line(&solution);
             let solution_pretty = board_to_pretty_string(&solution).replace('\n', "\\n");
 
+            let filename = filename_for_starting_cells(starting_cells, &difficulties);
+            let writer = writers.get_mut(filename).expect("Writer not found for difficulty");
             writeln!(
                 writer,
                 "{},{},{},{},{}",
@@ -294,7 +321,7 @@ fn main() {
     }
 
     println!(
-        "Wrote {} board(s) to sudoku_boards.csv ({} for each starting_cells value from 17 to 80)",
+        "Wrote {} board(s) to multiple CSVs ({} for each starting_cells value from 17 to 80)",
         total_jobs, count
     );
 }
